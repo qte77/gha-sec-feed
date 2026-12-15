@@ -134,11 +134,21 @@ jobs:
       - name: Open auto-merged PR if data changed
         run: |
           set -euo pipefail
+          # One spelling for the checks below: the API lists `data/feed.jsonl`, never
+          # `./data/feed.jsonl` or `data//feed.jsonl`. `dir` is empty for the repo root.
+          out=$(realpath -ms --relative-to=. "$GSF_OUT_DIR")
+          if [[ "$out" == .. || "$out" == ../* ]]; then
+            echo "::error::out_dir is outside the repository: $GSF_OUT_DIR"
+            exit 1
+          fi
+          dir="$out/"
+          [[ "$out" != . ]] || dir=""
+
           # `git diff --quiet` only flags MODIFIED tracked files. Use
           # `git status --porcelain` so newly-written files (the
           # common case on a fresh out dir) are detected too.
-          if [[ -z "$(git status --porcelain "$GSF_OUT_DIR/")" ]]; then
-            echo "no changes to $GSF_OUT_DIR/, nothing to do"
+          if [[ -z "$(git status --porcelain "$out/")" ]]; then
+            echo "no changes to $out/, nothing to do"
             exit 0
           fi
 
@@ -156,8 +166,8 @@ jobs:
 
           tree_sha=$(jq -n \
             --arg base "$base_tree" \
-            --arg p1 "$GSF_OUT_DIR/feed.jsonl"     --rawfile c1 "$GSF_OUT_DIR/feed.jsonl" \
-            --arg p2 "$GSF_OUT_DIR/feed-meta.json" --rawfile c2 "$GSF_OUT_DIR/feed-meta.json" \
+            --arg p1 "${dir}feed.jsonl"     --rawfile c1 "${dir}feed.jsonl" \
+            --arg p2 "${dir}feed-meta.json" --rawfile c2 "${dir}feed-meta.json" \
             '{base_tree:$base, tree:[
                {path:$p1, mode:"100644", type:"blob", content:$c1},
                {path:$p2, mode:"100644", type:"blob", content:$c2}]}' \
@@ -184,13 +194,18 @@ jobs:
             | select(.head.repo.full_name == $repo and .user.login == "github-actions[bot]"
                      and (.head.ref | startswith("auto-update-")))
             | "\(.number) \(.head.ref)"' <<< "$open_prs")
+          superseded=""
           while read -r old old_branch; do
             [[ -n "$old" ]] || continue
             files=$(gh api --paginate "repos/$repo/pulls/$old/files?per_page=100")
-            jq -se --arg d "${GSF_OUT_DIR%/}" 'add | length > 0 and
-              all(.[]; .filename == "\($d)/feed.jsonl" or .filename == "\($d)/feed-meta.json")' \
-              <<< "$files" > /dev/null || continue
+            # Assign first: a jq error then stops the run instead of reading as "not our PR".
+            ours=$(jq -s --arg d "$dir" 'add | length > 0 and
+              all(.[]; .filename == "\($d)feed.jsonl" or .filename == "\($d)feed-meta.json")' \
+              <<< "$files")
+            [[ "$ours" == true ]] || continue
             gh pr close "$old" -R "$repo" -c "Superseded by a newer feed refresh."
+            superseded="$superseded #$old"
+            note "closed feed PR #$old, still unmerged from an earlier run"
             gh api -X DELETE "repos/$repo/git/refs/heads/$old_branch" > /dev/null 2>&1 \
               || note "closed superseded PR #$old, but could not delete its branch $old_branch"
           done <<< "$candidates"
@@ -232,4 +247,11 @@ jobs:
             sleep 15
           done
           note "PR for $branch not merged after 15 minutes; branch kept for the open PR"
+
+          # One slow PR is fine, the next run replaces it. But if this run already replaced an
+          # unmerged one, main has had no new feed for two runs: fail, so that someone looks.
+          if [[ -n "$superseded" ]]; then
+            echo "::error::feed PRs are stuck: this one and$superseded did not merge. Check the PR's required checks."
+            exit 1
+          fi
 ...
