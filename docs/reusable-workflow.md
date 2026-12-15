@@ -3,7 +3,8 @@
 Downstream repos can produce their own filtered C1 feed by calling this
 workflow from their own `.github/workflows/`. Each call writes
 `data/feed.jsonl` + `data/feed-meta.json` to the caller's repo and auto-merges
-a `chore(data)` PR with the refresh.
+a `chore(data)` PR with the refresh. If an earlier refresh PR for the same `out_dir` is still
+open, the run closes it and deletes its branch first.
 
 ```yaml
 name: sec-feed
