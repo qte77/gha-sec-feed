@@ -169,6 +169,32 @@ jobs:
             '{message:$msg, tree:$tree, parents:[$parent]}' \
             | gh api -X POST "repos/$repo/git/commits" --input - --jq '.sha')
 
+          note() {
+            echo "::warning::$1"
+            echo "- $1" >> "$GITHUB_STEP_SUMMARY"
+          }
+
+          # Each run rewrites both feed files on top of main, so a feed PR still open from an
+          # earlier run is superseded: close it before opening the new one. This also runs in
+          # the repos of workflow_call callers, so only PRs this workflow opened for the same
+          # out_dir qualify: same repo (no forks), opened by the bot, our branch prefix, and
+          # no files other than this feed's two. A failed close stops the run: no second PR.
+          open_prs=$(gh api --paginate "repos/$repo/pulls?state=open&per_page=100")
+          candidates=$(jq -r --arg repo "$repo" '.[]
+            | select(.head.repo.full_name == $repo and .user.login == "github-actions[bot]"
+                     and (.head.ref | startswith("auto-update-")))
+            | "\(.number) \(.head.ref)"' <<< "$open_prs")
+          while read -r old old_branch; do
+            [[ -n "$old" ]] || continue
+            files=$(gh api --paginate "repos/$repo/pulls/$old/files?per_page=100")
+            jq -se --arg d "${GSF_OUT_DIR%/}" 'add | length > 0 and
+              all(.[]; .filename == "\($d)/feed.jsonl" or .filename == "\($d)/feed-meta.json")' \
+              <<< "$files" > /dev/null || continue
+            gh pr close "$old" -R "$repo" -c "Superseded by a newer feed refresh."
+            gh api -X DELETE "repos/$repo/git/refs/heads/$old_branch" > /dev/null 2>&1 \
+              || note "closed superseded PR #$old, but could not delete its branch $old_branch"
+          done <<< "$candidates"
+
           branch="auto-update-$(date -u +%Y%m%d-%H%M%S)"
           gh api -X POST "repos/$repo/git/refs" \
             -f ref="refs/heads/$branch" -f sha="$commit_sha"
@@ -191,17 +217,19 @@ jobs:
             state=$(gh pr view "$branch" --json state --jq '.state' || echo UNKNOWN)
             case "$state" in
               MERGED)
-                gh api -X DELETE "repos/$repo/git/refs/heads/$branch" > /dev/null 2>&1 \
-                  && echo "deleted merged branch $branch" \
-                  || echo "::warning::could not delete branch $branch (already deleted?)"
+                if gh api -X DELETE "repos/$repo/git/refs/heads/$branch" > /dev/null 2>&1; then
+                  echo "deleted merged branch $branch"
+                else
+                  note "could not delete branch $branch (already deleted?)"
+                fi
                 exit 0
                 ;;
               CLOSED)
-                echo "::warning::PR for $branch was closed without merging; branch kept"
+                note "PR for $branch was closed without merging; branch kept"
                 exit 0
                 ;;
             esac
             sleep 15
           done
-          echo "::warning::PR for $branch not merged after 15 minutes; branch kept for the open PR"
+          note "PR for $branch not merged after 15 minutes; branch kept for the open PR"
 ...

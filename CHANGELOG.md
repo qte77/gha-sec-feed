@@ -40,6 +40,11 @@ Types of changes: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`,
 
 ### Fixed
 
+- `update_feed.yaml` closes a feed PR still open from an earlier run before it opens a new one, so
+  two open PRs no longer rewrite the same files. Only PRs opened by the workflow's bot from an
+  `auto-update-*` branch of the same repo, and touching only the two feed files of the same
+  `out_dir`, qualify; this also applies in repos that call the workflow. Outcomes that keep a
+  branch are now written to the step summary too
 - `update_feed.yaml` deletes the data PR's `auto-update-*` branch once the auto-merge lands
   (waits up to 15 minutes; keeps the branch if the PR is still open or was closed). `--delete-branch`
   together with `--auto` doesn't delete it, and leftover branches piled up
