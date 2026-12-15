@@ -45,6 +45,10 @@ Types of changes: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`,
   `auto-update-*` branch of the same repo, and touching only the two feed files of the same
   `out_dir`, qualify; this also applies in repos that call the workflow. Outcomes that keep a
   branch are now written to the step summary too
+- `update_feed.yaml` fails when a feed PR is still unmerged after 15 minutes and the same run had
+  already replaced an earlier unmerged one. Such runs were green while main got no new feed
+- `update_feed.yaml` accepts any spelling of `out_dir` (`./data`, `data//`, `.`) when it looks for
+  its earlier PR, and fails if the directory is outside the repository; that run was green before
 - `update_feed.yaml` deletes the data PR's `auto-update-*` branch once the auto-merge lands
   (waits up to 15 minutes; keeps the branch if the PR is still open or was closed). `--delete-branch`
   together with `--auto` doesn't delete it, and leftover branches piled up
