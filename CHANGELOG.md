@@ -30,6 +30,7 @@ Types of changes: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`,
 
 ### Changed
 
+- `.github/dependabot.yml`: version updates once a month instead of once a week
 - **Auto-PR commits are now signed** — the weekly refresh commits via the Git
   Data API (web-flow signed), so the PR auto-merges under `required_signatures`.
 - **Showcase filter** swapped from a keyword set to a CPE/ref-derived **vendor
