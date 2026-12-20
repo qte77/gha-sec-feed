@@ -165,7 +165,7 @@ For each deferred source:
 ## Allowlist coupling
 
 The same allowlist that governs our GitHub Actions (org-level baseline,
-applied via an internal `repo-baseline` tool — not public-linkable) does
+applied via an internal baseline — not public-linkable) does
 **not** apply to outbound HTTP from the producer — that's covered by
 [`src/gha_sec_feed/http.py`](../src/gha_sec_feed/http.py)'s `_ALLOWED_HOSTS`
 frozenset. The two allowlists are independent: one for build-time
