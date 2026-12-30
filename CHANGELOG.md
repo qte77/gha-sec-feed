@@ -12,6 +12,8 @@ Types of changes: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`,
 
 ### Added
 
+- `.github/workflows/ci.yaml`: CI runs `uv lock --check`, so a PR
+  whose `uv.lock` no longer matches `pyproject.toml` fails (qte77/.github#37)
 - **GHSA source** (`source: ghsa`) — GitHub Security Advisories via the REST
   `/advisories` API; advisory `html_url` carried in `refs` as CC-BY 4.0
   attribution (schema 1.3.0).
